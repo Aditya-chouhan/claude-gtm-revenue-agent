@@ -1,6 +1,6 @@
 {
   "data_classification": "real_public_live_run_receipt",
-  "run_at": "2026-12-07T13:27:09.724257Z",
+  "run_at": "2026-12-14T19:16:24.088134Z",
   "source": "https://api.fda.gov/drug/enforcement.json",
   "source_mode": "live",
   "raw_records_received": 25,
@@ -8,8 +8,8 @@
   "signals_updated": 0,
   "records_skipped": 1,
   "skip_reason": "1 record(s) skipped: missing_recalling_firm_or_recall_number.",
-  "accounts_touched": 13,
-  "scored_accounts_in_store": 13,
+  "accounts_touched": 14,
+  "scored_accounts_in_store": 14,
   "agent_mode": "none",
   "accounts_analyzed": 0,
   "integration_mode": "preview_only",
