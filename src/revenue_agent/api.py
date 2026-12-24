@@ -8,6 +8,7 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from revenue_agent.agent.claude import ClaudeRevenueAgent, MockRevenueAgent
+from revenue_agent.brief import PreCallBrief, build_brief
 from revenue_agent.config import Settings
 from revenue_agent.gateways.providers import gateway_for
 from revenue_agent.models import Account, AgentRun
@@ -80,6 +81,18 @@ def build_router(settings: Settings, factory: sessionmaker[Session]) -> APIRoute
             raise HTTPException(status_code=404, detail="Account not found")
         _ = account.signals, account.agent_runs
         return account
+
+    @router.get(
+        "/v1/accounts/{account_id}/brief", response_model=PreCallBrief, tags=["accounts"]
+    )
+    def pre_call_brief(
+        account_id: str,
+        session: Session = Depends(get_db),  # noqa: B008
+    ) -> PreCallBrief:
+        account = session.get(Account, account_id)
+        if account is None:
+            raise HTTPException(status_code=404, detail="Account not found")
+        return build_brief(session, account)
 
     @router.post("/v1/accounts/{account_id}/analyze", response_model=AgentRunRead, tags=["agent"])
     def analyze_account(
