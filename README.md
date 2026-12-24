@@ -44,6 +44,7 @@ The deterministic layer decides what the source data supports. Claude turns that
 - Per-attempt token usage, configurable cost estimation, latency, tool trace, prompt version, and monthly budget guard; paid usage survives malformed or grounding-rejected output
 - FastAPI service with health, readiness, OpenAPI, account, pipeline, analysis, integration-preview, and Prometheus endpoints
 - Salesforce, HubSpot, and Clay payload boundaries with fail-closed live-write switches
+- Deterministic pre-call account brief (CLI and API) and a read-only MCP server over stdio
 - Importable n8n workflow for scheduling the FastAPI pipeline and polling run output
 - Deterministic mock mode, a 12-case adversarial evaluation harness spanning citation, identity, contact, score, and semantic corruptions (the mock mode alone cannot fail by construction, see [Evaluation](docs/EVALUATION.md)), tests, Docker Compose, and GitHub Actions
 - Public evidence console and scheduled live-source smoke receipt
@@ -105,6 +106,56 @@ DATABASE_URL=sqlite:///./revenue_agent.db AUTO_CREATE_SCHEMA=true \
   .venv/bin/revenue-agent pipeline --source-mode fixture --agent-mode mock
 ```
 
+## Pre-call brief and MCP server
+
+A seller can pull a brief before a call. It is assembled by code from stored signals, with no model call and no API key:
+
+```bash
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -e '.[dev]'
+export DATABASE_URL="sqlite:///$PWD/revenue_agent.db"
+.venv/bin/revenue-agent pipeline --source-mode fixture --agent-mode mock
+.venv/bin/revenue-agent brief "Cipla USA, Inc."   # or an account ID; add --format json
+```
+
+Every statement cites the signal ID and openFDA URL it came from (Markdown output uses `[S1]` markers that resolve under **Sources**). Contacts, company size, budget, CRM history and anything else the records do not contain are listed as unknown. The fixture was fetched on 2026-07-16, so check current recall status before relying on it. The API serves the same brief as JSON at `GET /v1/accounts/{id}/brief`.
+
+`revenue-agent mcp` serves this data to an MCP client over stdio, using the [official Python SDK](https://github.com/modelcontextprotocol/python-sdk):
+
+| Tool | Returns |
+|---|---|
+| `list_accounts` | Stored accounts ranked by trigger score |
+| `list_signals` | One account's stored signals with source URLs |
+| `get_account_brief` | The cited pre-call brief, including its unknowns |
+
+The server is read-only at the database connection, not only by tool choice: SQLite is opened with `mode=ro`, and Postgres sessions use read-only transactions (for a shared deployment, also connect with a `SELECT`-only role). Tests cover rejected writes and an `initialize` → `tools/list` → `tools/call` round trip over stdio.
+
+To add it to Claude Code, run this in the repository after the commands above:
+
+```bash
+claude mcp add --env DATABASE_URL="sqlite:///$PWD/revenue_agent.db" --transport stdio \
+  revenue-agent -- "$PWD/.venv/bin/revenue-agent" mcp
+```
+
+Or put the equivalent in a project's `.mcp.json`, with your own absolute paths:
+
+```json
+{
+  "mcpServers": {
+    "revenue-agent": {
+      "type": "stdio",
+      "command": "/absolute/path/to/claude-gtm-revenue-agent/.venv/bin/revenue-agent",
+      "args": ["mcp"],
+      "env": {
+        "DATABASE_URL": "sqlite:////absolute/path/to/claude-gtm-revenue-agent/revenue_agent.db"
+      }
+    }
+  }
+}
+```
+
+Then ask, for example, "Use revenue-agent to brief me on Cipla before my call." No recorded Claude session against this server is committed here, and no sales use or outcome is claimed.
+
 ## Run the real Claude path
 
 ```bash
@@ -147,6 +198,7 @@ The score measures **trigger intensity**, not company quality, propensity, accou
 - `POST /v1/pipeline/run` — ingest, score, and optionally analyze top accounts
 - `GET /v1/accounts` — ranked account list
 - `GET /v1/accounts/{id}` — stored signals and agent runs
+- `GET /v1/accounts/{id}/brief` — cited pre-call brief built from stored signals
 - `POST /v1/accounts/{id}/analyze` — run `mock` or `live` analysis
 - `GET /v1/integrations/{provider}/accounts/{id}/preview` — inspect a Salesforce, HubSpot, or Clay payload without writing
 - `GET /health/live`, `GET /health/ready`, `GET /metrics`
@@ -213,4 +265,4 @@ See [Architecture](docs/ARCHITECTURE.md), [Evaluation](docs/EVALUATION.md), [Int
 
 ---
 
-Built by [Aditya Chouhan](https://aditya-chouhan.github.io/) · [GitHub](https://github.com/Aditya-chouhan)
+Built by Aditya Chouhan · [GitHub](https://github.com/Aditya-chouhan)
